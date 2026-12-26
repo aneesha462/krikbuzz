@@ -245,9 +245,12 @@ class Store:
     def commentary_pool_refresh_due(self):
         day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         row = self.db.execute(
-            "SELECT last_attempt FROM llm_pool_refresh WHERE match_id='demo'"
+            "SELECT last_attempt,last_refresh FROM llm_pool_refresh WHERE match_id='demo'"
         ).fetchone()
-        return not row or row["last_attempt"] != day
+        if not row or row["last_attempt"] != day or row["last_refresh"] != day:
+            return True
+        return any(self.commentary_pool_count(label) < 12
+                   for label in ("0","1","2","3","4","6","W","Wd","Nb"))
 
     def mark_commentary_pool_attempt(self):
         day = datetime.now(timezone.utc).strftime("%Y-%m-%d")

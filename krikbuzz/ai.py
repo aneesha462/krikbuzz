@@ -79,6 +79,8 @@ class Language:
         self.model = os.environ.get("LLM_MODEL", "").strip()
         self.key = os.environ.get("LLM_API_KEY", "")
         self.enabled = bool(self.url and self.model)
+        disable_thinking = os.environ.get("LLM_DISABLE_THINKING", "false").strip().lower()
+        self.disable_thinking = disable_thinking in ("1", "true", "yes")
         self.slots = asyncio.Semaphore(6)
         self.rpm = max(1, int(os.environ.get("LLM_RPM", "8")))
         self.daily_budget = max(1, int(os.environ.get("LLM_DAILY_BUDGET", "400")))
@@ -125,15 +127,25 @@ class Language:
         self._fallback_usage[priority] = self._fallback_usage.get(priority,0)+amount
         return True
 
-    def provider_failed(self, err):
+    def provider_failed(self, err, status=None):
         self.circuit_failures += 1
         cooldown = min(300, 15 * (2 ** min(self.circuit_failures-1, 5)))
         now = self.now_ms()
         self.circuit_until = now + cooldown*1000
         if now-self.last_circuit_log >= cooldown*1000:
             self.last_circuit_log = now
+            if isinstance(status, int):
+                detail = f"HTTP {status}"
+            elif isinstance(err, TimeoutError):
+                detail = "timeout"
+            elif isinstance(err, ValueError):
+                detail = "invalid_response"
+            elif isinstance(err, aiohttp.ClientError):
+                detail = "network_error"
+            else:
+                detail = "provider_error"
             LOG.warning("AI provider unavailable (%s). Circuit open for %s seconds.",
-                        type(err).__name__, cooldown)
+                        detail, cooldown)
 
     async def complete(self, instruction, data, size=18, temperature=0, priority="chat"):
         if not self.enabled:
@@ -145,18 +157,26 @@ class Language:
         payload = dict(model=self.model, max_tokens=size, temperature=temperature,
                        messages=[dict(role="system", content=instruction),
                                  dict(role="user", content=json.dumps(data, ensure_ascii=False))])
+        if self.disable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        timeout = 12 if priority in ("commentary", "summary") else 4
+        status = None
         try:
-            async with asyncio.timeout(4), self.slots:
+            async with asyncio.timeout(timeout), self.slots:
                 async with self.http.post(self.url, json=payload, headers=headers,
                                           allow_redirects=False) as result:
+                    status = result.status
                     result.raise_for_status()
                     body = await result.json()
                     text = str(body["choices"][0]["message"]["content"]).strip()
                     if not text:
                         raise ValueError("Empty provider response.")
                     return text
+        except aiohttp.ClientResponseError as err:
+            self.provider_failed(err, err.status)
+            return ""
         except (aiohttp.ClientError, TimeoutError, KeyError, IndexError, TypeError, ValueError) as err:
-            self.provider_failed(err)
+            self.provider_failed(err, status)
             return ""
 
     async def commentary(self, ball):

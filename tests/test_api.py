@@ -124,7 +124,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         await provider_server.start_server()
         self.addAsyncCleanup(provider_server.close)
         self.svc.ai.url = str(provider_server.make_url("/chat/completions"))
-        self.svc.ai.model = "meta/llama-3.1-8b-instruct"
+        self.svc.ai.model = "nvidia/nemotron-3.5-lightning-30b-a3b"
         self.svc.ai.enabled = True
 
         h = await self.join()
@@ -150,7 +150,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         await provider_server.start_server()
         self.addAsyncCleanup(provider_server.close)
         self.svc.ai.url = str(provider_server.make_url("/chat/completions"))
-        self.svc.ai.model = "meta/llama-3.1-8b-instruct"
+        self.svc.ai.model = "nvidia/nemotron-3.5-lightning-30b-a3b"
         self.svc.ai.enabled = True
 
         for _ in range(1000):
@@ -161,6 +161,40 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
             ball = self.svc.store.balls(seq-1,seq)[0]
             self.assertIn(ball["commentarySource"],("local","model"))
             seq += 1
+
+    async def test_pool_refresh_retries_missing_label_and_attempts_all_labels(self):
+        calls = []
+        failed_label = "4"
+
+        class FakeAI:
+            async def commentary_pool(self, label):
+                calls.append(label)
+                if label == failed_label and calls.count(label) == 1:
+                    return []
+                suffixes = [chr(97 + i) for i in range(12)]
+                prefixes = {
+                    "0": "A dot ball",
+                    "1": "A single rotates",
+                    "2": "Two runs added",
+                    "3": "Three runs added",
+                    "4": "Four runs more",
+                    "6": "Six runs more",
+                    "W": "Wicket falls",
+                    "Wd": "Wide extra",
+                    "Nb": "No-ball extra",
+                }
+                return [f"{prefixes[label]} {suffix}" for suffix in suffixes]
+
+        self.svc.ai = FakeAI()
+        await self.svc.refresh_commentary_pool(
+            retry_attempts=2,
+            retry_delay=0,
+            spacing=0,
+        )
+        for label in ("0","1","2","3","4","6","W","Wd","Nb"):
+            self.assertIn(label, calls)
+        self.assertGreaterEqual(calls.count("4"), 2)
+        self.assertEqual(self.svc.store.commentary_pool_count("4"),12)
 
     async def test_budget_persists_across_store_restart_and_pool_rotates(self):
         with tempfile.TemporaryDirectory() as folder:

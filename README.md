@@ -48,17 +48,18 @@ The server uses NVIDIA NIM's OpenAI-compatible endpoint with one server-side key
 
 ```dotenv
 LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions
-LLM_MODEL=meta/llama-3.1-8b-instruct
+LLM_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 LLM_API_KEY=<set only in hosting dashboard>
+LLM_DISABLE_THINKING=1
 LLM_DAILY_BUDGET=400
 LLM_RPM=8
 LLM_CHAT_ASK_RESERVE=250
 LLM_SUMMARY_DAILY=4
 ```
 
-Keep the key out of the browser, screenshots, the ZIP and Git. Verify `meta/llama-3.1-8b-instruct` is available to the key before deployment.
+Keep the key out of the browser, screenshots, the ZIP and Git. Production uses NVIDIA NIM with `nvidia/nemotron-3.5-lightning-30b-a3b`. Thinking is disabled through `LLM_DISABLE_THINKING=1` because Krikbuzz sends short structured tasks with small token limits and strict latency requirements.
 
-The app never calls NVIDIA NIM for every ball. It refreshes a validated commentary pool in the background, at most once per UTC day, and uses outcome-matched stored lines for delivery events. Without provider capacity, balls use deterministic local templates and remain on time.
+The app never calls NVIDIA NIM for every ball. It refreshes a validated commentary pool in the background, retries missing outcome labels within the UTC day only under the RPM/daily budget and circuit-breaker cooldown, and uses outcome-matched stored lines for delivery events. Without provider capacity, balls use deterministic local templates and remain on time.
 
 Priority order is chat moderation, Ask routing/answers, innings summaries, then commentary pool refresh. The pool can use no more than 150 default requests: 400 requests/day minus the 250-request chat/Ask reserve. Clear Ask questions use stored data directly. Normal chat stays allowed and abusive chat remains blocked locally when the provider is unavailable.
 
@@ -99,7 +100,7 @@ CI in `.github/workflows/verify.yml` also runs `python -m scripts.check_redis` a
 
 1. Use the repository at https://github.com/aneesha462/krikbuzz. Keep `origin` pointed to that repository and deploy `main` without committing `.env`, keys or database files.
 2. In Railway, create a service from this GitHub repository and configure it to build the root `Dockerfile`. Attach a [persistent volume](https://docs.railway.com/volumes) at `/data`. Keep `DB_PATH=/data/live.sqlite`, bind `PORT` on `0.0.0.0`, and do not replace these with local paths or `127.0.0.1`.
-3. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `LLM_API_KEY` privately in the hosting dashboard. Keep `LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions` and `LLM_MODEL=meta/llama-3.1-8b-instruct`. Leave `REDIS_URL` blank for a one-instance deployment.
+3. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `LLM_API_KEY` privately in the hosting dashboard. Keep `LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions`, `LLM_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`, and `LLM_DISABLE_THINKING=1`. Leave `REDIS_URL` blank for a one-instance deployment.
 4. Set the health path to `/api/health`, disable sleep, preserve WebSocket upgrades at `/ws`, and keep the deployment running through 31 January 2027.
 5. After deploying, generate the public HTTPS origin in Railway and test it incognito. Verify persistence across restart, score updates, reconnect, prediction settlement, chat, Ask refusals and offline reload.
 6. Run the 50-client command against the public HTTPS origin and record the observed timings. Confirm browser permissions and monitor hosting and NVIDIA NIM usage costs before submission.

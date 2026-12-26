@@ -77,8 +77,9 @@ The provider documentation uses NVIDIA NIM's OpenAI-compatible chat endpoint:
 
 ```dotenv
 LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions
-LLM_MODEL=meta/llama-3.1-8b-instruct
+LLM_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
 LLM_API_KEY=<set only in hosting dashboard>
+LLM_DISABLE_THINKING=1
 LLM_DAILY_BUDGET=400
 LLM_RPM=8
 LLM_CHAT_ASK_RESERVE=250
@@ -87,7 +88,9 @@ LLM_SUMMARY_DAILY=4
 
 The provider adapter uses a persistent SQLite `llm_usage` counter keyed by UTC day and priority. Defaults cap the process at 400 requests/day and 8 requests/minute. A circuit breaker opens after provider 429, 404, 5xx, timeout or invalid response, then uses exponential cooldown from 15 seconds to five minutes. Provider failures are logged once per cooldown; user text and secrets are not logged.
 
-Priority is chat moderation, Ask, innings summaries and commentary pool refresh. At least 250 of the 400 daily requests are reserved for chat/Ask. Commentary pool refresh is therefore limited to 150 requests unless configuration changes the reserve. The pool stores one background batch per outcome label; each batch asks for up to 12 validated lines, so a full refresh costs at most nine requests. Pool refresh is attempted at most once per UTC day.
+Production uses `nvidia/nemotron-3.5-lightning-30b-a3b`. `LLM_DISABLE_THINKING=1` sends `chat_template_kwargs.enable_thinking=false`; these short structured tasks need small token limits and low latency, so reasoning output is intentionally disabled.
+
+Priority is chat moderation, Ask, innings summaries and commentary pool refresh. At least 250 of the 400 daily requests are reserved for chat/Ask. Commentary pool refresh is limited to the remaining budget and is spaced to respect eight requests per minute. The pool stores background batches for nine outcome labels and retries only labels still missing validated lines after provider failures or invalid responses. It uses bounded same-UTC-day retries and circuit-breaker cooldown instead of a once-per-day consumed attempt or a busy retry loop.
 
 The first ball remains deterministic and independent of provider latency. Every stored ball selects the least-recently-used model line matching its outcome label, or a local template if the pool is empty. `commentarySource` distinguishes real model pool text from local text. Pool validation applies the same allowed-word and outcome rules used by live commentary.
 

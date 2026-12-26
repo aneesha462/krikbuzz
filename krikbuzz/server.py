@@ -123,19 +123,33 @@ class Service:
                 LOG.exception("Simulator database unavailable. Retrying.")
             await asyncio.sleep(.05)
 
-    async def refresh_commentary_pool(self):
+    async def refresh_commentary_pool(self, retry_attempts=6, retry_delay=15, spacing=8):
         if not self.store.commentary_pool_refresh_due():
             return
         self.store.mark_commentary_pool_attempt()
+        labels = ("0","1","2","3","4","6","W","Wd","Nb")
         refreshed = 0
-        for label in ("0","1","2","3","4","6","W","Wd","Nb"):
-            if self.store.commentary_pool_count(label) >= 12:
-                continue
-            lines = await self.ai.commentary_pool(label)
-            if not lines:
-                continue
-            self.store.save_commentary_pool_lines(label,lines)
-            refreshed += len(lines)
+        for attempt in range(retry_attempts):
+            missing = [label for label in labels
+                       if self.store.commentary_pool_count(label) < 12]
+            if not missing:
+                break
+            attempted = 0
+            for label in missing:
+                if self.store.commentary_pool_count(label) >= 12:
+                    continue
+                lines = await self.ai.commentary_pool(label)
+                attempted += 1
+                if lines:
+                    before = self.store.commentary_pool_count(label)
+                    self.store.save_commentary_pool_lines(label, lines)
+                    refreshed += max(0, self.store.commentary_pool_count(label) - before)
+                if attempted < len(missing):
+                    await asyncio.sleep(spacing)
+            if attempted and any(self.store.commentary_pool_count(label) < 12
+                                  for label in labels):
+                if attempt + 1 < retry_attempts:
+                    await asyncio.sleep(retry_delay)
         if refreshed:
             self.store.mark_commentary_pool_refresh()
 

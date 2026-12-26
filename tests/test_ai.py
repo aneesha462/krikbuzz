@@ -1,6 +1,8 @@
 import json
 import asyncio
+import os
 import unittest
+from unittest.mock import patch
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 
@@ -13,8 +15,10 @@ class ModelContractTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.responses = []
         self.requests = []
+        self.payloads = []
         async def endpoint(request):
             body = await request.json()
+            self.payloads.append(body)
             self.requests.append(json.loads(body["messages"][1]["content"]))
             return web.json_response({"choices":[{"message":{"content":self.responses.pop(0)}}]})
         app = web.Application()
@@ -67,6 +71,42 @@ class ModelContractTests(unittest.IsolatedAsyncioTestCase):
         lines = await self.llm.commentary_pool("4")
         self.assertEqual(lines, ["A boundary for four!", "Four runs more."])
 
+    def test_disable_thinking_env_values(self):
+        for value, expected in (
+            ("1", True),
+            ("true", True),
+            ("yes", True),
+            ("0", False),
+            ("false", False),
+            ("", False),
+        ):
+            with patch.dict(os.environ, {"LLM_DISABLE_THINKING": value}):
+                llm = Language(object())
+            self.assertEqual(llm.disable_thinking, expected)
+
+    async def test_thinking_control_is_explicit(self):
+        self.responses = ["SAFE", "SAFE"]
+        self.llm.disable_thinking = False
+        await self.llm.complete("Test", {}, priority="chat")
+        self.assertNotIn("chat_template_kwargs", self.payloads[-1])
+        self.llm.disable_thinking = True
+        await self.llm.complete("Test", {}, priority="chat")
+        self.assertEqual(
+            self.payloads[-1]["chat_template_kwargs"],
+            {"enable_thinking": False},
+        )
+
+    async def test_rpm_spacing_allows_ninth_call(self):
+        self.responses = ["SAFE"] * 9
+        self.llm.rpm = 8
+        now = [1000]
+        self.llm.now_ms = lambda: now[0]
+        for _ in range(8):
+            await self.llm.complete("Test", {}, priority="commentary")
+        self.assertEqual(await self.llm.complete("Test", {}, priority="commentary"), "")
+        now[0] += 61000
+        self.assertEqual(await self.llm.complete("Test", {}, priority="commentary"), "SAFE")
+
     async def test_provider_429_open_circuit_and_chat_fallback(self):
         app = web.Application()
         async def unavailable(request):
@@ -76,7 +116,7 @@ class ModelContractTests(unittest.IsolatedAsyncioTestCase):
         await server.start_server()
         self.addAsyncCleanup(server.close)
         self.llm.url = str(server.make_url("/v1/chat/completions"))
-        self.llm.model = "meta/llama-3.1-8b-instruct"
+        self.llm.model = "nvidia/nemotron-3.5-lightning-30b-a3b"
         self.llm.enabled = True
         self.llm.rpm = 8
         self.assertFalse(await self.llm.blocked("Great shot"))
@@ -95,7 +135,7 @@ class ModelContractTests(unittest.IsolatedAsyncioTestCase):
         await server.start_server()
         self.addAsyncCleanup(server.close)
         self.llm.url = str(server.make_url("/v1/chat/completions"))
-        self.llm.model = "meta/llama-3.1-8b-instruct"
+        self.llm.model = "nvidia/nemotron-3.5-lightning-30b-a3b"
         self.llm.enabled = True
         self.llm.rpm = 2
         self.assertFalse(await self.llm.blocked("India!"))
