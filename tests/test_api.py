@@ -124,7 +124,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         await provider_server.start_server()
         self.addAsyncCleanup(provider_server.close)
         self.svc.ai.url = str(provider_server.make_url("/chat/completions"))
-        self.svc.ai.model = "gemini-3.5-flash-lite"
+        self.svc.ai.model = "meta/llama-3.1-8b-instruct"
         self.svc.ai.enabled = True
 
         h = await self.join()
@@ -150,7 +150,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         await provider_server.start_server()
         self.addAsyncCleanup(provider_server.close)
         self.svc.ai.url = str(provider_server.make_url("/chat/completions"))
-        self.svc.ai.model = "gemini-3.5-flash-lite"
+        self.svc.ai.model = "meta/llama-3.1-8b-instruct"
         self.svc.ai.enabled = True
 
         for _ in range(1000):

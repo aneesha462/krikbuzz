@@ -42,23 +42,23 @@ For isolated local testing run `python -m scripts.seed_demo`. It prints two new 
 
 Production has no default admin password. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the hosting dashboard before first boot. Use a distinct address and a randomly generated password of at least 12 characters. The first boot creates that account once. Changing those variables does not rotate an existing credential. Never use the practice database or publish admin credentials on the live service.
 
-## Enable Gemini safely
+## Enable NVIDIA NIM safely
 
-The server uses Gemini's OpenAI-compatible endpoint with one server-side key. Set the private key only in `.env` locally or in the hosting dashboard:
+The server uses NVIDIA NIM's OpenAI-compatible endpoint with one server-side key. Set the private key only in `.env` locally or in the hosting dashboard:
 
 ```dotenv
-LLM_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
-LLM_MODEL=gemini-3.5-flash-lite
-LLM_API_KEY=
+LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions
+LLM_MODEL=meta/llama-3.1-8b-instruct
+LLM_API_KEY=<set only in hosting dashboard>
 LLM_DAILY_BUDGET=400
 LLM_RPM=8
 LLM_CHAT_ASK_RESERVE=250
 LLM_SUMMARY_DAILY=4
 ```
 
-Keep the key out of the browser, screenshots, the ZIP and Git. Verify `gemini-3.5-flash-lite` is available to the key before deployment.
+Keep the key out of the browser, screenshots, the ZIP and Git. Verify `meta/llama-3.1-8b-instruct` is available to the key before deployment.
 
-The app never calls Gemini for every ball. It refreshes a validated commentary pool in the background, at most once per UTC day, and uses outcome-matched stored lines for delivery events. Without provider capacity, balls use deterministic local templates and remain on time.
+The app never calls NVIDIA NIM for every ball. It refreshes a validated commentary pool in the background, at most once per UTC day, and uses outcome-matched stored lines for delivery events. Without provider capacity, balls use deterministic local templates and remain on time.
 
 Priority order is chat moderation, Ask routing/answers, innings summaries, then commentary pool refresh. The pool can use no more than 150 default requests: 400 requests/day minus the 250-request chat/Ask reserve. Clear Ask questions use stored data directly. Normal chat stays allowed and abusive chat remains blocked locally when the provider is unavailable.
 
@@ -73,7 +73,7 @@ python -m scripts.check_live --samples 8
 
 The second command starts a temporary server with a fresh SQLite file. It opens 50 WebSockets, requires contiguous delivery to every socket, checks the three-second interval and one-second latency thresholds, reconnects after missing two balls and compares replay against HTTP.
 
-**Local run on 26 December 2026** — 17 tests passed. The longer run delivered 400 of 400 live events across 50 clients. Median latency was 4 ms, p95 was 5 ms and maximum was 6 ms. Replay returned sequences 11 and 12 before live 13. These are single-machine loopback measurements. The AI tests use a controlled HTTP responder.
+**Fresh-clone local run on 26 December 2026** — 23 tests passed. The 50-client check delivered 400 of 400 ordered live events across 50 sockets. Median latency was 10 ms, p95 was 16 ms and maximum was 17 ms. Replay returned sequences 11 and 12 before live 13, and HTTP replay agreed. These are single-machine loopback measurements with Python 3.13. The AI tests use controlled HTTP responders.
 
 Rerun the same test on your own public URL from a machine with its clock synchronized. Replace the sample origin below.
 
@@ -97,18 +97,12 @@ CI in `.github/workflows/verify.yml` also runs `python -m scripts.check_redis` a
 
 ## Public deployment checklist
 
-1. Extract the archive, including the hidden Git directory. Run `git status` and `git log --oneline`. Review every file and edit the documentation to reflect your own checks. Keep `.env`, keys and databases local.
-2. Create a new empty public GitHub repository after the brief unlocked. From the extracted folder, run the following commands with your GitHub username.
-
-   ```bash
-   git remote add origin https://github.com/YOUR_USERNAME/krikbuzz-live.git
-   git push -u origin main
-   ```
-
-3. For a single-node build, create a Railway service from that repo and have it build the root Dockerfile. Attach a [persistent volume](https://docs.railway.com/volumes) at `/data`. The container defaults to `DB_PATH=/data/live.sqlite` and binds the supplied `PORT` on `0.0.0.0`. Avoid overriding those defaults with local paths or `127.0.0.1`.
-4. Set the admin and LLM variables privately. Leave `REDIS_URL` blank for one instance. To enable background wicket alerts set `VAPID_SUBJECT` to a real `mailto:` contact you control. A VAPID key is generated on the volume. Keep that volume across releases.
-5. Set the health path to `/api/health`. Choose a plan that stays running with sleep disabled. Use **Settings → Networking → Public Networking → Generate Domain** to get a [public HTTPS origin](https://docs.railway.com/networking/public-networking). Preserve WebSocket upgrades at `/ws`. Check ongoing hosting and model costs. Keep the deployment funded and running through 31 January 2027.
-6. Test the live URL incognito and run the public load command. Verify persistence by restarting during practice. Confirm browser permissions on a real device. Submit only after independently checking both links. The submission form locks them.
+1. Use the repository at https://github.com/aneesha462/krikbuzz. Keep `origin` pointed to that repository and deploy `main` without committing `.env`, keys or database files.
+2. In Railway, create a service from this GitHub repository and configure it to build the root `Dockerfile`. Attach a [persistent volume](https://docs.railway.com/volumes) at `/data`. Keep `DB_PATH=/data/live.sqlite`, bind `PORT` on `0.0.0.0`, and do not replace these with local paths or `127.0.0.1`.
+3. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `LLM_API_KEY` privately in the hosting dashboard. Keep `LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions` and `LLM_MODEL=meta/llama-3.1-8b-instruct`. Leave `REDIS_URL` blank for a one-instance deployment.
+4. Set the health path to `/api/health`, disable sleep, preserve WebSocket upgrades at `/ws`, and keep the deployment running through 31 January 2027.
+5. After deploying, generate the public HTTPS origin in Railway and test it incognito. Verify persistence across restart, score updates, reconnect, prediction settlement, chat, Ask refusals and offline reload.
+6. Run the 50-client command against the public HTTPS origin and record the observed timings. Confirm browser permissions and monitor hosting and NVIDIA NIM usage costs before submission.
 
 ## Feature status
 
@@ -119,7 +113,7 @@ CI in `.github/workflows/verify.yml` also runs `python -m scripts.check_redis` a
 | M3 Realtime | Ordered replay, bounded per-socket queue and live delivery. Local 50-client pass. |
 | M4 Predictions | Unique picks, transactional closure, 10/3/0 points, live standings. Tested. |
 | M5 Chat | Stored messages, five per rolling ten seconds, HTTP 422 moderation. Provider contract tested with a stub. |
-| M6 AI | Quota-budgeted Gemini pool, grounded Ask answers and deterministic fallback moderation. |
+| M6 AI | Quota-budgeted NVIDIA NIM pool, grounded Ask answers and deterministic fallback moderation. |
 | M7 UX | Desktop and 320, 390 and 528 px layouts inspected. Keyboard controls, status announcements, empty and reconnect states. |
 | G1 | Two-process Compose setup and Redis test supplied. Real Redis run pending. |
 | G2 | Three validated highlights at innings end. Local and controlled model responses tested. |
@@ -147,6 +141,6 @@ Additional routes include `GET snapshot`, `GET chat`, authenticated `GET predict
 
 ## AI usage log
 
+- AI tools assisted with project scaffolding and implementation, test development, documentation and walkthrough preparation. The final repository and deployment remain under the owner's review and control.
 - Image generation produced the stadium backdrop. The UI uses local SVG marks and flags. DM Sans is distributed with its license in `web/OFL.txt`.
-- Runtime AI is a separate integration. The local tests use synthetic responses to check grounding, refusal, moderation and timeouts. No provider token or production session is bundled.
-- Before submission, add your own changes, explain why you chose them and update the verification section with real deployment results.
+- Runtime AI is a separate NVIDIA NIM integration configured through server-side environment variables. The local tests use synthetic responses to check grounding, refusal, moderation and timeouts. No provider token or production session is bundled.

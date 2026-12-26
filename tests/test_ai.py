@@ -76,7 +76,7 @@ class ModelContractTests(unittest.IsolatedAsyncioTestCase):
         await server.start_server()
         self.addAsyncCleanup(server.close)
         self.llm.url = str(server.make_url("/v1/chat/completions"))
-        self.llm.model = "gemini-3.5-flash-lite"
+        self.llm.model = "meta/llama-3.1-8b-instruct"
         self.llm.enabled = True
         self.llm.rpm = 8
         self.assertFalse(await self.llm.blocked("Great shot"))
@@ -95,7 +95,7 @@ class ModelContractTests(unittest.IsolatedAsyncioTestCase):
         await server.start_server()
         self.addAsyncCleanup(server.close)
         self.llm.url = str(server.make_url("/v1/chat/completions"))
-        self.llm.model = "gemini-3.5-flash-lite"
+        self.llm.model = "meta/llama-3.1-8b-instruct"
         self.llm.enabled = True
         self.llm.rpm = 2
         self.assertFalse(await self.llm.blocked("India!"))

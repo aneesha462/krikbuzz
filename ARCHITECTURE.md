@@ -73,6 +73,18 @@ The browser requests `view=1` for a `ready` marker after replay, then refreshes 
 
 ### Quota-safe AI and commentary pool
 
+The provider documentation uses NVIDIA NIM's OpenAI-compatible chat endpoint:
+
+```dotenv
+LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions
+LLM_MODEL=meta/llama-3.1-8b-instruct
+LLM_API_KEY=<set only in hosting dashboard>
+LLM_DAILY_BUDGET=400
+LLM_RPM=8
+LLM_CHAT_ASK_RESERVE=250
+LLM_SUMMARY_DAILY=4
+```
+
 The provider adapter uses a persistent SQLite `llm_usage` counter keyed by UTC day and priority. Defaults cap the process at 400 requests/day and 8 requests/minute. A circuit breaker opens after provider 429, 404, 5xx, timeout or invalid response, then uses exponential cooldown from 15 seconds to five minutes. Provider failures are logged once per cooldown; user text and secrets are not logged.
 
 Priority is chat moderation, Ask, innings summaries and commentary pool refresh. At least 250 of the 400 daily requests are reserved for chat/Ask. Commentary pool refresh is therefore limited to 150 requests unless configuration changes the reserve. The pool stores one background batch per outcome label; each batch asks for up to 12 validated lines, so a full refresh costs at most nine requests. Pool refresh is attempted at most once per UTC day.

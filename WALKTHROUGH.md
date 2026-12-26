@@ -41,7 +41,7 @@ Ask **Who’s the top scorer?** Compare the response against the scorecard at th
 
 Clear Ask questions answer directly from stored match data and do not consume provider quota. Server code formats names and numbers. Unsupported or ambiguous questions are refused. If routing is used, the model can only choose a known metric and cannot invent a response; the client never shows raw model prose as a statistic.
 
-Per-ball Gemini calls are intentionally removed. A background pool refresh requests up to 12 validated lines for each outcome label, and a ball selects one matching stored line or a local template. This makes `commentarySource: "model"` truthful and keeps provider latency off the live feed. The persistent daily counter and eight-request-per-minute limiter also stop a free-tier quota failure from becoming a retry storm.
+Per-ball NVIDIA NIM calls are intentionally removed. A background pool refresh requests up to 12 validated lines for each outcome label, and a ball selects one matching stored line or a local template. This makes `commentarySource: "model"` truthful and keeps provider latency off the live feed. The persistent daily counter and eight-request-per-minute limiter stop quota failure from becoming a retry storm.
 
 Chat first uses deterministic abuse filtering. It then uses AI moderation only when budget and circuit-breaker rules allow. HTTP 429 or provider failure does not block normal chat or return 503; the local policy remains authoritative and the same server-side five-in-ten-seconds limit still applies.
 
