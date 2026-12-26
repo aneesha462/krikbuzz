@@ -1,8 +1,0 @@
-{
-  "name": "krikbuzz-live",
-  "private": true,
-  "scripts": {
-    "dev": "python -m krikbuzz.server",
-    "test": "python -m unittest discover -v"
-  }
-}
