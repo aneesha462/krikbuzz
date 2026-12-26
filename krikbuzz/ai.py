@@ -141,29 +141,17 @@ class Language:
         if not self.quota_allows(priority):
             return ""
         self.rpm_calls.append(self.now_ms())
-        openai_compatible = "/openai/chat/completions" in self.url
-        if "generativelanguage.googleapis.com" in self.url and not openai_compatible:
-            headers = {"x-goog-api-key": self.key} if self.key else {}
-            payload = dict(
-                systemInstruction=dict(parts=[dict(text=instruction)]),
-                contents=[dict(role="user", parts=[dict(text=json.dumps(data, ensure_ascii=False))])],
-                generationConfig=dict(maxOutputTokens=max(size, 256), temperature=temperature),
-            )
-        else:
-            headers = {"Authorization": "Bearer " + self.key} if self.key else {}
-            payload = dict(model=self.model, max_tokens=size, temperature=temperature,
-                           messages=[dict(role="system", content=instruction),
-                                     dict(role="user", content=json.dumps(data, ensure_ascii=False))])
+        headers = {"Authorization": "Bearer " + self.key} if self.key else {}
+        payload = dict(model=self.model, max_tokens=size, temperature=temperature,
+                       messages=[dict(role="system", content=instruction),
+                                 dict(role="user", content=json.dumps(data, ensure_ascii=False))])
         try:
             async with asyncio.timeout(4), self.slots:
                 async with self.http.post(self.url, json=payload, headers=headers,
                                           allow_redirects=False) as result:
                     result.raise_for_status()
                     body = await result.json()
-                    if "generativelanguage.googleapis.com" in self.url and not openai_compatible:
-                        text = str(body["candidates"][0]["content"]["parts"][0]["text"]).strip()
-                    else:
-                        text = str(body["choices"][0]["message"]["content"]).strip()
+                    text = str(body["choices"][0]["message"]["content"]).strip()
                     if not text:
                         raise ValueError("Empty provider response.")
                     return text
