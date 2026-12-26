@@ -19,7 +19,9 @@ flowchart TD
     AI -->|Save line| DB
 ```
 
-The Python process serves static assets and the API from one origin. `aiohttp` handles HTTP and WebSockets on a single event loop. SQLite runs in WAL mode on a local persistent volume. The only configured fixture is `demo`. Every match route and socket validates that ID. To add fixtures, partition the scheduler, cursor, subscriber set, board and query filters by match ID.
+The Python process serves static assets and the API from one origin. `aiohttp` handles HTTP and WebSockets on a single event loop. The only configured fixture is `demo`. Every match route and socket validates that ID.
+
+The live deployment is hosted on Vexlo Cloud Starter from GitHub `main` using the root `Dockerfile`, app port 8000 and health path `/api/health`. The 26 December 2026 live check confirmed health, advancing balls and model-labelled commentary. The current deployment uses `DB_PATH=/tmp/live.sqlite`; it has not been confirmed to have a persistent volume. This means a restart or redeploy can reset SQLite state. The production fix is to attach a persistent volume, mount it at `/data`, set `DB_PATH=/data/live.sqlite`, redeploy and verify state across a restart.
 
 ### State and keys
 

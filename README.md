@@ -2,7 +2,7 @@
 
 Follow a simulated India–Australia T20 on a phone or desktop. Open the match as a guest, inspect either scorecard, ask for a recorded stat, then sign in to predict the next over and join the chat.
 
-**Delivery status** — The code and Git history are included. There is no verified public URL in this package. Set up an LLM and persistent hosting before submitting. See [architecture](ARCHITECTURE.md) and [walkthrough practice](WALKTHROUGH.md).
+**Delivery status** — [Live deployment](https://khjvwz1anzeru7fwt8fn3who.vexlo.cloud) and [public repository](https://github.com/aneesha462/krikbuzz) were verified on 26 December 2026. The Vexlo deployment is running on port 8000 and `/api/health` returns `{"status":"ok"}`. Its SQLite database currently uses `/tmp/live.sqlite`; no persistent Vexlo volume has been confirmed, so restart or redeploy can reset match state, users, predictions, chat and the commentary pool. See [architecture](ARCHITECTURE.md) and [walkthrough practice](WALKTHROUGH.md).
 
 ## Start on Windows 11
 
@@ -74,7 +74,11 @@ python -m scripts.check_live --samples 8
 
 The second command starts a temporary server with a fresh SQLite file. It opens 50 WebSockets, requires contiguous delivery to every socket, checks the three-second interval and one-second latency thresholds, reconnects after missing two balls and compares replay against HTTP.
 
-**Fresh-clone local run on 26 December 2026** — 23 tests passed. The 50-client check delivered 400 of 400 ordered live events across 50 sockets. Median latency was 10 ms, p95 was 16 ms and maximum was 17 ms. Replay returned sequences 11 and 12 before live 13, and HTTP replay agreed. These are single-machine loopback measurements with Python 3.13. The AI tests use controlled HTTP responders.
+**Fresh-clone local run on 26 December 2026** — 27 tests passed in the Python virtual environment. The 50-client loopback check delivered 400 of 400 ordered live events across 50 sockets. Median latency was 13 ms, p95 was 16 ms and maximum was 18 ms in the most recent local run; replay returned sequences 11 and 12 before live 13 and HTTP replay agreed. These are single-machine loopback measurements, not live-deployment measurements.
+
+**Live deployment check on 26 December 2026** — `/api/health` returned `{"status":"ok"}`. Live checks verified advancing demo balls, fan signup, prediction creation, normal chat, abusive chat returning 422, fan simulation returning 403, a grounded Ask answer, unsupported-question refusal, leaderboard activity and commentary labels with `"commentarySource":"model"` after the final AI redeploy.
+
+**Public WebSocket check** — The public 50-client command was attempted against the live HTTPS origin with 8 samples. It timed out after 7 seconds while waiting for WebSocket delivery and produced no public latency or delivery sample to claim. This does not replace the successful local 50-client loopback result.
 
 Rerun the same test on your own public URL from a machine with its clock synchronized. Replace the sample origin below.
 
@@ -96,14 +100,19 @@ The two servers share a local volume and use a private Redis pub/sub channel. Op
 
 CI in `.github/workflows/verify.yml` also runs `python -m scripts.check_redis` against a dedicated Redis service and builds the container. Those jobs need a runner with Docker and package access.
 
-## Public deployment checklist
+## Vexlo deployment checklist
 
-1. Use the repository at https://github.com/aneesha462/krikbuzz. Keep `origin` pointed to that repository and deploy `main` without committing `.env`, keys or database files.
-2. In Railway, create a service from this GitHub repository and configure it to build the root `Dockerfile`. Attach a [persistent volume](https://docs.railway.com/volumes) at `/data`. Keep `DB_PATH=/data/live.sqlite`, bind `PORT` on `0.0.0.0`, and do not replace these with local paths or `127.0.0.1`.
-3. Set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `LLM_API_KEY` privately in the hosting dashboard. Keep `LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions`, `LLM_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b`, and `LLM_DISABLE_THINKING=1`. Leave `REDIS_URL` blank for a one-instance deployment.
-4. Set the health path to `/api/health`, disable sleep, preserve WebSocket upgrades at `/ws`, and keep the deployment running through 31 January 2027.
-5. After deploying, generate the public HTTPS origin in Railway and test it incognito. Verify persistence across restart, score updates, reconnect, prediction settlement, chat, Ask refusals and offline reload.
-6. Run the 50-client command against the public HTTPS origin and record the observed timings. Confirm browser permissions and monitor hosting and NVIDIA NIM usage costs before submission.
+1. Deploy [aneesha462/krikbuzz](https://github.com/aneesha462/krikbuzz) from the `main` branch using the root `Dockerfile`. Keep `origin` pointed to the same repository and do not commit `.env`, keys or database files.
+2. Configure the Vexlo Cloud Starter service for app port `8000`, health path `/api/health`, HTTPS and WebSocket upgrades at `/ws`.
+3. Set the required environment variable names privately in the hosting dashboard: `HOST`, `PORT`, `DB_PATH`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `LLM_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_DISABLE_THINKING`, `LLM_DAILY_BUDGET`, `LLM_RPM`, `LLM_CHAT_ASK_RESERVE`, `LLM_SUMMARY_DAILY`, `VAPID_SUBJECT` and, if used, `REDIS_URL`/`REDIS_CHANNEL`.
+4. Use `LLM_URL=https://integrate.api.nvidia.com/v1/chat/completions`, `LLM_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b` and `LLM_DISABLE_THINKING=1`. Keep the NVIDIA key and admin credential only in the dashboard.
+5. Keep the deployment running through 31 January 2027 and monitor service, AI quota and hosting availability.
+
+### Persistence status
+
+The current verified Vexlo deployment uses `DB_PATH=/tmp/live.sqlite` because creating the app data directory failed with a permission error and no persistent Vexlo volume has been confirmed. A restart or redeploy can reset the SQLite database, delivery sequence, users, predictions, chat, leaderboard and commentary pool. Restart persistence is not currently verified.
+
+Production fix: attach a persistent volume, mount it at `/data`, set `DB_PATH=/data/live.sqlite`, redeploy and verify that the sequence and at least one user survive a restart. Do not report `/data` persistence as active until that restart check passes.
 
 ## Feature status
 
@@ -114,11 +123,11 @@ CI in `.github/workflows/verify.yml` also runs `python -m scripts.check_redis` a
 | M3 Realtime | Ordered replay, bounded per-socket queue and live delivery. Local 50-client pass. |
 | M4 Predictions | Unique picks, transactional closure, 10/3/0 points, live standings. Tested. |
 | M5 Chat | Stored messages, five per rolling ten seconds, HTTP 422 moderation. Provider contract tested with a stub. |
-| M6 AI | Quota-budgeted NVIDIA NIM pool, grounded Ask answers and deterministic fallback moderation. |
+| M6 AI | NVIDIA NIM quota-budgeted pool, grounded Ask answers and deterministic fallback moderation. Live balls showed `commentarySource:"model"` after the final redeploy. |
 | M7 UX | Desktop and 320, 390 and 528 px layouts inspected. Keyboard controls, status announcements, empty and reconnect states. |
 | G1 | Two-process Compose setup and Redis test supplied. Real Redis run pending. |
 | G2 | Three validated highlights at innings end. Local and controlled model responses tested. |
-| Bonuses | Offline scorecard, speech input and optional background Web Push implemented. Verify offline reload, microphone and actual push delivery on the target device. |
+| Bonuses | Offline scorecard, speech input and optional background Web Push are implemented in code but remain unverified. Offline reload, microphone access and actual push delivery are not marked as verified. |
 
 ### API quick reference
 

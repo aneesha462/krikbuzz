@@ -43,6 +43,8 @@ Clear Ask questions answer directly from stored match data and do not consume pr
 
 Per-ball NVIDIA NIM calls are intentionally removed. Production uses `nvidia/nemotron-3.5-lightning-30b-a3b` and disables reasoning with `LLM_DISABLE_THINKING=1` for short structured tasks, small token limits and strict latency. A background pool refresh requests up to 12 validated lines for each of nine outcome labels and retries missing labels without repeating labels already filled. A ball selects one matching stored line or a local template. This makes `commentarySource: "model"` truthful and keeps provider latency off the live feed. The persistent daily counter, RPM limiter and circuit-breaker cooldown prevent quota or retry storms.
 
+On 26 December 2026, the live deployment passed health, ball advancement, fan signup, prediction, chat, 422 abuse moderation, 403 fan simulation, grounded Ask, unsupported Ask refusal and leaderboard checks. Live snapshots also contained recent balls with `commentarySource:"model"`.
+
 Chat first uses deterministic abuse filtering. It then uses AI moderation only when budget and circuit-breaker rules allow. HTTP 429 or provider failure does not block normal chat or return 503; the local policy remains authoritative and the same server-side five-in-ten-seconds limit still applies.
 
 Run `python -m unittest tests.test_ai -v` to inspect controlled cases. Show a real provider check separately if one is configured. Explain the difference between successful adapter tests, model quality and availability.
@@ -52,6 +54,8 @@ Run `python -m unittest tests.test_ai -v` to inspect controlled cases. Show a re
 At 100,000 fans, start with the number of sockets, network egress and the amount of work on one event loop. Estimate the bytes per ball times connected fans. Explain how chat traffic changes that estimate. Describe the backpressure policy, independent gateways, a single sequencer per match, persistent event recovery, compact deltas and a shared database.
 
 Name an actual limit. The supplied two-node Compose setup shares one host's SQLite volume. Redis announces changes. Two separate containers with independent disks cannot use this configuration reliably. Discuss how a shared database and an outbox would address that.
+
+The current Vexlo deployment uses `/tmp/live.sqlite`, not a confirmed persistent volume. A restart or redeploy can erase the sequence, users, predictions, chat, leaderboard and commentary pool. The fix is to attach a persistent volume, mount it at `/data`, set `DB_PATH=/data/live.sqlite`, redeploy and prove sequence and user persistence across restart.
 
 ## Before locking the links
 
